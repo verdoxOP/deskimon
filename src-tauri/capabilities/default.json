@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "cyberpet-default",
+  "description": "Core window/event permissions the frontend calls directly via IPC (monitor size for picking wander targets, and pet://state / pet://config listeners). Actual repositioning goes through our own move_window command (layer_shell.rs), which isn't ACL-gated, same as the rest of our #[tauri::command]s.",
+  "windows": ["*"],
+  "permissions": [
+    "core:window:default",
+    "core:window:allow-current-monitor",
+    "core:event:default",
+    "core:event:allow-listen"
+  ]
+}
