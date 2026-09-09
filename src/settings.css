@@ -82,10 +82,16 @@ header .sub {
 }
 
 #gen-select {
-  background: rgba(0, 0, 0, 0.4);
+  /* Without appearance:none, WebKitGTK renders the closed box with the
+     native GTK widget theme (white) regardless of the colors below. */
+  appearance: none;
+  -webkit-appearance: none;
+  background: rgba(0, 0, 0, 0.4)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23ff2d3d'/%3E%3C/svg%3E")
+    no-repeat right 8px center;
   border: 1px solid var(--line);
   color: #fff;
-  padding: 6px 8px;
+  padding: 6px 26px 6px 8px;
   font-family: "Quantico", monospace;
   font-size: 11px;
 }
@@ -93,6 +99,12 @@ header .sub {
   outline: none;
   border-color: var(--red);
   box-shadow: 0 0 8px var(--red-d);
+}
+/* The dropdown's own popup list is native-rendered on most platforms and
+   mostly out of CSS's reach — this at least gets picked up on WebKitGTK. */
+#gen-select option {
+  background: #0a0b0d;
+  color: #fff;
 }
 
 #evo-family {
@@ -111,11 +123,11 @@ header .sub {
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(7, 1fr);
   gap: 6px;
   max-height: 220px;
   overflow-y: auto;
-  padding-right: 2px;
+  padding-right: 8px;
 }
 .grid::-webkit-scrollbar {
   width: 6px;

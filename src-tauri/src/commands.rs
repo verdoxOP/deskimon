@@ -43,12 +43,17 @@ pub fn open_settings_window(app: &AppHandle) {
         return;
     }
 
+    // No .transparent(true) here: settings.css already paints a fully
+    // opaque dark panel, so this window doesn't need real alpha
+    // compositing — and requesting it anyway hit a WebKitGTK/NVIDIA bug
+    // where a transparent regular toplevel (unlike the pet's layer-shell
+    // surface, a different Wayland surface role) never painted any
+    // content at all, showing pure see-through nothing instead.
     let _ = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
         .title("CyberPet // Settings")
-        .inner_size(420.0, 640.0)
+        .inner_size(560.0, 640.0)
         .resizable(false)
         .decorations(false)
-        .transparent(true)
         .center()
         .build();
 }
