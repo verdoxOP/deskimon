@@ -137,6 +137,33 @@ label.toggle input {
   height: 14px;
 }
 
+#wander-area-status {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.65);
+  margin-bottom: 10px;
+}
+.button-row {
+  display: flex;
+  gap: 8px;
+}
+.button-row button {
+  flex: 1;
+  background: rgba(255, 45, 61, 0.1);
+  border: 1px solid var(--line);
+  color: #fff;
+  font-family: "Quantico", monospace;
+  font-size: 11px;
+  letter-spacing: 1px;
+  padding: 7px 10px;
+  cursor: pointer;
+  transition: 0.15s;
+}
+.button-row button:hover {
+  border-color: var(--red);
+  background: rgba(255, 45, 61, 0.2);
+  box-shadow: 0 0 10px var(--red-d);
+}
+
 label.range {
   display: flex;
   align-items: center;
