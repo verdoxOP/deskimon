@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>CyberPet // Settings</title>
+    <link rel="stylesheet" href="/src/settings.css" />
+  </head>
+  <body>
+    <main id="panel">
+      <header>
+        <h1>CYBER<span>PET</span></h1>
+        <p class="sub">// companion control interface</p>
+      </header>
+
+      <section class="block">
+        <h2>Active Species</h2>
+        <input id="search" type="text" placeholder="filter species..." />
+        <div id="grid" class="grid"></div>
+      </section>
+
+      <section class="block">
+        <h2>Behaviors</h2>
+        <label class="toggle"><input type="checkbox" id="toggle-wander" /> Idle wandering / sleep</label>
+        <label class="toggle"><input type="checkbox" id="toggle-typing" /> Typing reaction (evdev)</label>
+        <label class="toggle"><input type="checkbox" id="toggle-music" /> Music reaction (playerctl)</label>
+        <label class="toggle"><input type="checkbox" id="toggle-vc" /> Voice-chat reaction (pactl)</label>
+        <label class="toggle"><input type="checkbox" id="toggle-fullscreen" /> Hide during fullscreen (Hyprland)</label>
+      </section>
+
+      <section class="block">
+        <h2>Tuning</h2>
+        <label class="range">
+          Sleep after idle (sec)
+          <input id="range-sleep" type="range" min="15" max="900" step="15" />
+          <span id="range-sleep-val"></span>
+        </label>
+        <label class="range">
+          Walk speed (px/s)
+          <input id="range-speed" type="range" min="10" max="120" step="5" />
+          <span id="range-speed-val"></span>
+        </label>
+        <label class="range">
+          Scale
+          <input id="range-scale" type="range" min="50" max="300" step="10" />
+          <span id="range-scale-val"></span>
+        </label>
+      </section>
+
+      <footer>
+        <div id="status">STATE: <span id="status-val">--</span></div>
+        <button id="save">APPLY</button>
+      </footer>
+    </main>
+    <script type="module" src="/src/settings.ts"></script>
+  </body>
+</html>
