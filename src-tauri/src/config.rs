@@ -1,0 +1,71 @@
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Config {
+    pub active_pokemon_id: u32,
+    pub wander_enabled: bool,
+    pub typing_enabled: bool,
+    pub music_enabled: bool,
+    pub vc_enabled: bool,
+    pub hide_on_fullscreen: bool,
+    pub sleep_after_secs: u64,
+    pub typing_decay_ms: u64,
+    pub poll_interval_ms: u64,
+    pub walk_speed: f64,
+    pub scale: u32,
+    pub vc_apps: Vec<String>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            // Pikachu: electric type, fits a cyberpunk rice.
+            active_pokemon_id: 25,
+            wander_enabled: true,
+            typing_enabled: true,
+            music_enabled: true,
+            vc_enabled: true,
+            hide_on_fullscreen: true,
+            sleep_after_secs: 180,
+            typing_decay_ms: 1800,
+            poll_interval_ms: 500,
+            walk_speed: 40.0,
+            scale: 150,
+            vc_apps: vec![
+                "discord".into(),
+                "webcord".into(),
+                "vesktop".into(),
+                "mumble".into(),
+                "teams-for-linux".into(),
+                "teamspeak".into(),
+            ],
+        }
+    }
+}
+
+fn config_path() -> PathBuf {
+    let dir = dirs::config_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("cyberpet");
+    let _ = std::fs::create_dir_all(&dir);
+    dir.join("config.toml")
+}
+
+impl Config {
+    pub fn load() -> Self {
+        let path = config_path();
+        match std::fs::read_to_string(&path) {
+            Ok(s) => toml::from_str(&s).unwrap_or_default(),
+            Err(_) => Self::default(),
+        }
+    }
+
+    pub fn save(&self) {
+        let path = config_path();
+        if let Ok(s) = toml::to_string_pretty(self) {
+            let _ = std::fs::write(path, s);
+        }
+    }
+}
