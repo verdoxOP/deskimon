@@ -32,9 +32,11 @@ body {
 }
 
 #sprite {
-  width: calc(48px * var(--scale));
-  height: calc(48px * var(--scale));
-  object-fit: contain;
+  /* size/background-* are set from JS per-frame (src/main.ts renderFrame) —
+     this is a real sprite-sheet animation (PMDCollab walk/idle/sleep
+     cycles), not a single static image. */
+  background-repeat: no-repeat;
+  background-color: transparent;
   image-rendering: pixelated;
   filter: drop-shadow(0 0 6px rgba(255, 45, 61, 0.35));
   transform-origin: 50% 85%;
@@ -91,42 +93,71 @@ body {
 }
 
 /* -- state animations -- */
+/* Wander/walk uses the real PMDCollab walk-cycle sprite sheet (frame
+   stepping driven from JS, see renderFrame() in main.ts) — no CSS
+   transform trickery needed there anymore. The rest layer a transform
+   animation on top of the Idle/Sleep sheet to give each state a distinct
+   read at a glance. */
 
-@keyframes bob {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-6%); }
-}
 @keyframes breathe {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.03); }
+  0%, 100% { transform: scale(1) translateY(0); }
+  50% { transform: scale(1.04) translateY(-2%); }
 }
-@keyframes shake {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  25% { transform: translateY(-2%) rotate(-3deg); }
-  75% { transform: translateY(-2%) rotate(3deg); }
+@keyframes zzz-float {
+  0%   { opacity: 0; transform: translate(0, 0) scale(0.6); }
+  15%  { opacity: 1; }
+  100% { opacity: 0; transform: translate(14px, -28px) scale(1.1); }
+}
+/* Typing: quick side-to-side scratch, distinct from the dance wiggle. */
+@keyframes scratch {
+  0%, 100% { transform: rotate(0deg) translateX(0); }
+  20% { transform: rotate(-8deg) translateX(-2%); }
+  40% { transform: rotate(6deg) translateX(2%); }
+  60% { transform: rotate(-6deg) translateX(-2%); }
+  80% { transform: rotate(8deg) translateX(2%); }
 }
 @keyframes dance {
-  0%, 100% { transform: translateY(0) rotate(-6deg); }
-  50% { transform: translateY(-12%) rotate(6deg); }
+  0%, 100% { transform: translateY(0) rotate(-8deg) scale(1); }
+  25% { transform: translateY(-14%) rotate(0deg) scale(1.05); }
+  50% { transform: translateY(0) rotate(8deg) scale(1); }
+  75% { transform: translateY(-14%) rotate(0deg) scale(1.05); }
+}
+/* VC: a slow attentive head-tilt, as if listening. */
+@keyframes nod {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(3deg); }
 }
 @keyframes vcpulse {
   0%, 100% { box-shadow: 0 0 10px rgba(255, 45, 61, 0.35); }
   50% { box-shadow: 0 0 18px rgba(255, 45, 61, 0.75); }
 }
 
-#stage.state-wander #sprite,
-#stage.state-idle #sprite {
-  animation: bob 1.6s ease-in-out infinite;
-}
 #stage.state-sleep #sprite {
   animation: breathe 3s ease-in-out infinite;
-  opacity: 0.85;
+  opacity: 0.8;
+  filter: drop-shadow(0 0 6px rgba(255, 45, 61, 0.35)) grayscale(0.3);
+}
+#stage.state-sleep::after {
+  content: "z z z";
+  position: absolute;
+  top: 12%;
+  left: 60%;
+  color: #fff;
+  font-family: "FiraCode Nerd Font", monospace;
+  font-size: 14px;
+  letter-spacing: 2px;
+  text-shadow: 0 0 6px var(--red-d);
+  animation: zzz-float 2.4s ease-in infinite;
+  pointer-events: none;
 }
 #stage.state-typing #sprite {
-  animation: shake 0.35s ease-in-out infinite;
+  animation: scratch 0.3s ease-in-out infinite;
 }
 #stage.state-dance #sprite {
-  animation: dance 0.5s ease-in-out infinite;
+  animation: dance 0.45s ease-in-out infinite;
+}
+#stage.state-vc #sprite {
+  animation: nod 1.2s ease-in-out infinite;
 }
 #stage.state-vc #bubble {
   animation: vcpulse 1.4s ease-in-out infinite;
