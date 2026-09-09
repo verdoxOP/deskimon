@@ -150,13 +150,18 @@ body {
   animation: zzz-float 2.4s ease-in infinite;
   pointer-events: none;
 }
-#stage.state-typing #sprite {
+/* :not(.native-anim) — main.ts adds that class to #stage whenever a real
+   sprite-driven reaction (Pose, Hop, Rotate, ...) is actually playing, so
+   this CSS wiggle only kicks in for the "Idle" fallback (species with
+   nothing fitting available, or a load failure) instead of fighting a
+   real animation. */
+#stage.state-typing:not(.native-anim) #sprite {
   animation: scratch 0.3s ease-in-out infinite;
 }
-#stage.state-dance #sprite {
+#stage.state-dance:not(.native-anim) #sprite {
   animation: dance 0.45s ease-in-out infinite;
 }
-#stage.state-vc #sprite {
+#stage.state-vc:not(.native-anim) #sprite {
   animation: nod 1.2s ease-in-out infinite;
 }
 #stage.state-vc #bubble {

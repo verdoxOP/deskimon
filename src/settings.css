@@ -177,6 +177,11 @@ label.toggle {
   padding: 5px 0;
   color: rgba(255, 255, 255, 0.85);
 }
+label.toggle.small {
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.55);
+  margin-bottom: 8px;
+}
 label.toggle input {
   accent-color: var(--red);
   width: 14px;

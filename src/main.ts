@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { loadAnim, staticSpriteUrl, AnimMeta, AnimName } from "./sprites";
+import { loadAnim, listAnims, staticSpriteUrl, AnimMeta } from "./sprites";
 
 interface Config {
   activePokemonId: number;
@@ -48,34 +48,120 @@ let bubbleIdx = 0;
 // from here rather than a CSS transform trick on one static frame.
 const FRAME_MS = 130;
 
-// Window is a small fixed-size overlay (see tauri.conf.json) — the sprite
-// must never exceed it, or the surrounding overflow:hidden clips straight
-// through the character (looks like it's "trapped in an invisible
-// square" — exactly what an unclamped zoom at a high `scale` setting did).
-const MAX_SPRITE_PX = 220;
+// Different animations for the same species can use very different native
+// frame canvases (Idle/Walk are typically small, ~32x40, while Attack or
+// QuickStrike use much bigger canvases, e.g. 80x80 or 120x136, to leave
+// room for a lunge/swing). This used to pick a fresh "fit the window" zoom
+// per anim, clamped to a small fixed window size — meaning a reactive
+// animation visibly SHRANK compared to Idle regardless of the `scale`
+// setting, since a bigger native frame forced a smaller zoom just to
+// avoid overflowing the window. The window itself is resized to fit
+// instead now (resizeWindowForAnim, via the resize_window command), so
+// the zoom only reflects the user's actual `scale` preference — a sane
+// ceiling here just guards against something absurd, it's not meant to
+// be hit in normal use.
+const SANE_MAX_PX = 640;
+const WINDOW_PADDING = 100; // headroom for the speech bubble above the sprite
 
 function zoomFor(c: Config | null, frameWidth: number, frameHeight: number): number {
   const preferred = Math.max(1, Math.round(((c?.scale ?? 100) / 100) * 4));
   const maxDim = Math.max(frameWidth, frameHeight, 1);
-  const maxThatFits = Math.max(1, Math.floor(MAX_SPRITE_PX / maxDim));
+  const maxThatFits = Math.max(1, Math.floor(SANE_MAX_PX / maxDim));
   return Math.min(preferred, maxThatFits);
 }
 
-let anims: Partial<Record<AnimName, AnimMeta | null>> = {};
+let speciesZoom = 4;
+let referenceFrameDims = { w: 32, h: 40 };
+
+function recomputeSpeciesZoom() {
+  speciesZoom = zoomFor(config, referenceFrameDims.w, referenceFrameDims.h);
+}
+
+function resizeWindowForAnim(anim: AnimMeta) {
+  const w = Math.round(anim.frameWidth * speciesZoom + WINDOW_PADDING);
+  const h = Math.round(anim.frameHeight * speciesZoom + WINDOW_PADDING);
+  void invoke("resize_window", { width: w, height: h });
+}
+
+// Every species ships its own move/reaction set beyond the base three
+// (Attack, Pose, Hop, Nod, Rotate, Swing, ... — genuinely varies per
+// species). Reactive states (typing/dance/vc) pick randomly from whichever
+// of these candidate lists the current species actually has, instead of
+// always falling back to the same "Idle" sheet + generic CSS shake for
+// every single Pokemon regardless of what it can really do.
+const REACTIVE_CANDIDATES = [
+  "Pose", "Hop", "Nod", "LookUp", "Wake", "Sit", "Cringe", "DeepBreath",
+  "TailWhip", "Lick", "Head", "Float", "Pull", "Trip", "EventSleep",
+];
+const DANCE_CANDIDATES = [
+  "Rotate", "Swing", "Hop", "Double", "Pose", "Twirl", "Charge", "Bounce",
+];
+
+let availableAnimNames: string[] = [];
+let animCache = new Map<string, AnimMeta | null>();
+let activeAnimName: string | null = null;
 let activeAnim: AnimMeta | null = null;
 let frameIndex = 0;
 let frameElapsed = 0;
 let fellBackToStatic = false;
 
-function pickAnimName(): AnimName {
+async function getAnim(id: number, name: string): Promise<AnimMeta | null> {
+  if (animCache.has(name)) return animCache.get(name)!;
+  const meta = await loadAnim(id, name);
+  animCache.set(name, meta);
+  return meta;
+}
+
+function pickFromCandidates(candidates: string[]): string | null {
+  const available = candidates.filter((n) => availableAnimNames.includes(n));
+  if (available.length === 0) return null;
+  return available[Math.floor(Math.random() * available.length)];
+}
+
+function wantedAnimName(): string {
   if (current === "sleep") return "Sleep";
   if (current === "wander" && wandering) return "Walk";
+  if (current === "dance") return pickFromCandidates(DANCE_CANDIDATES) ?? "Idle";
+  if (current === "typing" || current === "vc") {
+    return pickFromCandidates(REACTIVE_CANDIDATES) ?? "Idle";
+  }
   return "Idle";
 }
 
+// Resolves (and lazily loads) whichever animation currently fits, and
+// swaps to it if it's not already showing. Called on every state change,
+// plus periodically while sitting in a reactive state so a long typing/VC
+// session doesn't lock onto the same one every time (the "randomise"
+// part — see wantedAnimName()'s random pick among the fitting options).
+async function resolveActiveAnim() {
+  if (!config) return;
+  const id = config.activePokemonId;
+  const wanted = wantedAnimName();
+  if (wanted === activeAnimName) return;
+
+  let meta = await getAnim(id, wanted);
+  let resolvedName = wanted;
+  if (!meta && wanted !== "Idle") {
+    meta = await getAnim(id, "Idle");
+    resolvedName = "Idle";
+  }
+  if (resolvedName === activeAnimName) return;
+
+  activeAnimName = resolvedName;
+  activeAnim = meta;
+  frameIndex = 0;
+  frameElapsed = 0;
+  fellBackToStatic = false;
+  // A real sprite-driven reaction shouldn't also get the CSS shake/dance
+  // overlay fighting it — that overlay is reserved for the "Idle"
+  // fallback (species with nothing fitting available, or a load failure).
+  stage.classList.toggle("native-anim", resolvedName !== "Idle");
+  if (meta) resizeWindowForAnim(meta);
+  renderFrame();
+}
+
 function renderFrame() {
-  const wanted = pickAnimName();
-  const anim = anims[wanted] ?? anims.Idle ?? anims.Walk ?? anims.Sleep ?? null;
+  const anim = activeAnim;
 
   if (!anim) {
     // Nothing from SpriteCollab for this species (or the fetch failed) —
@@ -85,21 +171,18 @@ function renderFrame() {
       spriteEl.style.backgroundImage = `url(${staticSpriteUrl(config.activePokemonId)})`;
       spriteEl.style.backgroundSize = "contain";
       spriteEl.style.backgroundPosition = "center";
-      const staticSize = Math.min(MAX_SPRITE_PX, 64 * (config.scale / 100));
+      const staticSize = Math.min(SANE_MAX_PX, 64 * (config.scale / 100));
       spriteEl.style.width = `${staticSize}px`;
       spriteEl.style.height = `${staticSize}px`;
+      void invoke("resize_window", {
+        width: Math.round(staticSize + WINDOW_PADDING),
+        height: Math.round(staticSize + WINDOW_PADDING),
+      });
     }
     return;
   }
 
-  if (anim !== activeAnim) {
-    activeAnim = anim;
-    frameIndex = 0;
-    frameElapsed = 0;
-    fellBackToStatic = false;
-  }
-
-  const zoom = zoomFor(config, anim.frameWidth, anim.frameHeight);
+  const zoom = speciesZoom;
   const fw = anim.frameWidth * zoom;
   const fh = anim.frameHeight * zoom;
   spriteEl.style.width = `${fw}px`;
@@ -123,15 +206,17 @@ function stepFrame(dtMs: number) {
 }
 
 async function loadAnimsFor(id: number) {
-  anims = {};
+  animCache = new Map();
+  activeAnimName = null;
   activeAnim = null;
-  const [walk, idle, sleep] = await Promise.all([
-    loadAnim(id, "Walk"),
-    loadAnim(id, "Idle"),
-    loadAnim(id, "Sleep"),
-  ]);
-  anims = { Walk: walk, Idle: idle, Sleep: sleep };
-  renderFrame();
+  const entries = await listAnims(id);
+  availableAnimNames = entries.map((a) => a.name);
+
+  const reference = entries.find((a) => a.name === "Idle") ?? entries.find((a) => a.name === "Walk");
+  referenceFrameDims = reference ? { w: reference.frameWidth, h: reference.frameHeight } : { w: 32, h: 40 };
+  recomputeSpeciesZoom();
+
+  await resolveActiveAnim();
 }
 
 function applyConfig(c: Config) {
@@ -141,6 +226,8 @@ function applyConfig(c: Config) {
   if (speciesChanged) {
     void loadAnimsFor(c.activePokemonId);
   } else {
+    recomputeSpeciesZoom();
+    if (activeAnim) resizeWindowForAnim(activeAnim);
     renderFrame();
   }
 }
@@ -152,7 +239,7 @@ function applyState(p: StatePayload) {
   // those made the reaction animations unreadable (looked "stuck"/janky
   // instead of responsive).
   wandering = p.state === "wander";
-  renderFrame();
+  void resolveActiveAnim();
 
   stage.classList.remove(
     "state-wander",
@@ -307,6 +394,15 @@ async function init() {
 
   window.addEventListener("resize", () => void refreshBounds());
   requestAnimationFrame(loop);
+
+  // The backend only re-broadcasts state on change, so a long sustained
+  // typing/dance/vc session would otherwise lock onto whichever reaction
+  // got picked first. Re-roll periodically for ongoing variety.
+  setInterval(() => {
+    if (current !== "wander" && current !== "sleep") {
+      void resolveActiveAnim();
+    }
+  }, 6000);
 }
 
 init();

@@ -5,9 +5,31 @@ import {
   fetchGeneration,
   fetchEvolutionFamily,
   flattenEvolutionFamily,
+  hasSpecialAnims,
   staticSpriteUrl,
   PokemonEntry,
 } from "./sprites";
+
+// Bounded-concurrency map: hasSpecialAnims() does a real network fetch
+// (cached in localStorage afterward), so running it across a whole
+// species list with unlimited concurrency would fire hundreds of
+// requests at once.
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  async function worker() {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i]);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
 
 interface Config {
   activePokemonId: number;
@@ -55,10 +77,12 @@ const rangeScaleVal = document.getElementById("range-scale-val") as HTMLSpanElem
 const wanderAreaStatus = document.getElementById("wander-area-status") as HTMLDivElement;
 const drawAreaBtn = document.getElementById("draw-area") as HTMLButtonElement;
 const clearAreaBtn = document.getElementById("clear-area") as HTMLButtonElement;
+const filterSpecial = document.getElementById("filter-special") as HTMLInputElement;
 
 let config: Config;
 let pokemon: PokemonEntry[] = [];
 let evoRequestId = 0;
+let gridRequestId = 0;
 
 function markActive(id: number) {
   document
@@ -81,13 +105,28 @@ function makeTile(p: PokemonEntry): HTMLDivElement {
   return el;
 }
 
-function renderGrid(filter: string) {
+function renderGrid(list: PokemonEntry[], filter: string) {
   grid.innerHTML = "";
   const f = filter.trim().toLowerCase();
-  for (const p of pokemon) {
+  for (const p of list) {
     if (f && !p.name.includes(f)) continue;
     grid.appendChild(makeTile(p));
   }
+}
+
+// Re-applies both the text filter and (if checked) the "only species with
+// bonus animations" filter to whatever `pokemon` currently holds.
+async function refreshGrid() {
+  const requestId = ++gridRequestId;
+  if (!filterSpecial.checked) {
+    renderGrid(pokemon, search.value);
+    return;
+  }
+  grid.innerHTML = '<p style="font-size:11px;color:rgba(255,255,255,.5)">Checking animations…</p>';
+  const flags = await mapWithConcurrency(pokemon, 12, (p) => hasSpecialAnims(p.id));
+  if (requestId !== gridRequestId) return; // superseded by a newer request
+  const special = pokemon.filter((_, i) => flags[i]);
+  renderGrid(special, search.value);
 }
 
 // Traces the full evolution tree for `id` (branches included, e.g. Eevee's
@@ -121,7 +160,7 @@ async function loadSpeciesList() {
     grid.innerHTML = '<p style="font-size:11px;color:rgba(255,255,255,.5)">Could not reach pokeapi.co — check your connection.</p>';
     return;
   }
-  renderGrid(search.value);
+  await refreshGrid();
 }
 
 function syncFormFromConfig() {
@@ -154,8 +193,9 @@ for (const [input, label, suffix] of [
   });
 }
 
-search.addEventListener("input", () => renderGrid(search.value));
+search.addEventListener("input", () => void refreshGrid());
 genSelect.addEventListener("change", () => void loadSpeciesList());
+filterSpecial.addEventListener("change", () => void refreshGrid());
 
 saveBtn.addEventListener("click", async () => {
   config.wanderEnabled = toggleWander.checked;

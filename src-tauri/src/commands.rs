@@ -70,6 +70,20 @@ pub fn move_window(window: tauri::WebviewWindow, x: i32, y: i32) {
     }
 }
 
+// Different animations for the same species can need very different
+// native canvas sizes (Idle/Walk are small, ~32x40; Attack/QuickStrike
+// use much bigger canvases, e.g. 80x80 or 120x136, for a lunge/swing).
+// The window itself is only anchored top-left in layer_shell.rs (not
+// stretched to fill), so a normal resize still works and this is called
+// whenever the active animation changes, resizing the window to fit the
+// sprite at the user's chosen scale instead of clamping the sprite down
+// to fit a fixed window (which was shrinking reactive animations back
+// toward the base size regardless of the scale setting).
+#[tauri::command]
+pub fn resize_window(window: tauri::WebviewWindow, width: f64, height: f64) {
+    let _ = window.set_size(tauri::Size::Logical(tauri::LogicalSize { width, height }));
+}
+
 #[tauri::command]
 pub fn get_monitor_size(window: tauri::WebviewWindow) -> (i32, i32) {
     window

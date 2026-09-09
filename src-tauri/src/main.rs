@@ -63,6 +63,7 @@ fn main() {
             commands::open_settings,
             commands::show_context_menu,
             commands::move_window,
+            commands::resize_window,
             commands::get_monitor_size,
             commands::open_region_picker,
             commands::close_region_picker,

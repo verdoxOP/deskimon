@@ -27,7 +27,12 @@ const PMD_BASE = "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/maste
 // (existing .flip class) for "Left", rather than juggling all 8.
 const ROW_RIGHT = 2;
 
-export type AnimName = "Walk" | "Idle" | "Sleep";
+// Kept as a named alias (was a narrow "Walk"|"Idle"|"Sleep" union) — now
+// any name that shows up in a species' own AnimData.xml is valid, since
+// every species ships a full move/reaction set beyond just those three
+// (Attack, Pose, Hop, Nod, Rotate, Swing, ... — varies per species, which
+// is exactly what lets reactions pick something that actually fits).
+export type AnimName = string;
 
 export interface AnimMeta {
   sheetUrl: string;
@@ -37,6 +42,13 @@ export interface AnimMeta {
   sheetWidth: number;
   sheetHeight: number;
   row: number;
+}
+
+export interface AnimListEntry {
+  name: string;
+  frameWidth: number;
+  frameHeight: number;
+  frameCount: number;
 }
 
 function pad4(id: number): string {
@@ -52,21 +64,72 @@ function loadImageSize(url: string): Promise<{ width: number; height: number }> 
   });
 }
 
-export async function loadAnim(pokedexId: number, anim: AnimName): Promise<AnimMeta | null> {
-  const dir = pad4(pokedexId);
-  try {
-    const res = await fetch(`${PMD_BASE}/${dir}/AnimData.xml`);
-    if (!res.ok) return null;
-    const doc = new DOMParser().parseFromString(await res.text(), "application/xml");
-    const node = Array.from(doc.getElementsByTagName("Anim")).find(
-      (n) => n.getElementsByTagName("Name")[0]?.textContent === anim,
-    );
-    if (!node) return null;
-    const frameWidth = Number(node.getElementsByTagName("FrameWidth")[0]?.textContent ?? 32);
-    const frameHeight = Number(node.getElementsByTagName("FrameHeight")[0]?.textContent ?? 32);
-    const frameCount = node.getElementsByTagName("Duration").length || 1;
+// AnimData.xml already lists every animation a species has in one file —
+// fetch it once per species and share the result, rather than guessing
+// candidate names and probing each with its own request.
+const animsXmlCache = new Map<number, AnimListEntry[] | null>();
 
-    const sheetUrl = `${PMD_BASE}/${dir}/${anim}-Anim.png`;
+async function fetchAnimsXml(pokedexId: number): Promise<AnimListEntry[] | null> {
+  const cached = animsXmlCache.get(pokedexId);
+  if (cached !== undefined) return cached;
+
+  let result: AnimListEntry[] | null = null;
+  try {
+    const res = await fetch(`${PMD_BASE}/${pad4(pokedexId)}/AnimData.xml`);
+    if (res.ok) {
+      const doc = new DOMParser().parseFromString(await res.text(), "application/xml");
+      result = Array.from(doc.getElementsByTagName("Anim"))
+        .map((n) => ({
+          name: n.getElementsByTagName("Name")[0]?.textContent ?? "",
+          frameWidth: Number(n.getElementsByTagName("FrameWidth")[0]?.textContent ?? 32),
+          frameHeight: Number(n.getElementsByTagName("FrameHeight")[0]?.textContent ?? 32),
+          frameCount: n.getElementsByTagName("Duration").length || 1,
+        }))
+        .filter((e) => e.name);
+    }
+  } catch {
+    result = null;
+  }
+  animsXmlCache.set(pokedexId, result);
+  return result;
+}
+
+// The full list of animations this species actually has (Walk/Idle/Sleep
+// plus whatever move/reaction set it ships — varies per species).
+export async function listAnims(pokedexId: number): Promise<AnimListEntry[]> {
+  return (await fetchAnimsXml(pokedexId)) ?? [];
+}
+
+const BASE_ANIM_NAMES = new Set(["Walk", "Idle", "Sleep"]);
+
+// Cached in localStorage (not just in-memory) since Settings re-checking
+// this for a whole species list on every window open would otherwise
+// mean hundreds of XML fetches every single time.
+export async function hasSpecialAnims(pokedexId: number): Promise<boolean> {
+  const cacheKey = `cyberpet:hasSpecial:${pokedexId}`;
+  try {
+    const cached = localStorage.getItem(cacheKey);
+    if (cached !== null) return cached === "1";
+  } catch {
+    /* localStorage unavailable (private mode etc) — just skip caching */
+  }
+  const anims = await listAnims(pokedexId);
+  const result = anims.some((a) => !BASE_ANIM_NAMES.has(a.name));
+  try {
+    localStorage.setItem(cacheKey, result ? "1" : "0");
+  } catch {
+    /* ignore */
+  }
+  return result;
+}
+
+export async function loadAnim(pokedexId: number, anim: AnimName): Promise<AnimMeta | null> {
+  const entries = await fetchAnimsXml(pokedexId);
+  const entry = entries?.find((e) => e.name === anim);
+  if (!entry) return null;
+
+  const sheetUrl = `${PMD_BASE}/${pad4(pokedexId)}/${anim}-Anim.png`;
+  try {
     // Row count is NOT a fixed 8 across every anim — e.g. Sleep sheets are
     // often a flat single-row strip (no per-direction rows, since a
     // sleeping Pokemon has no facing). Reading the sheet's real pixel
@@ -74,13 +137,13 @@ export async function loadAnim(pokedexId: number, anim: AnimName): Promise<AnimM
     // know how many rows actually exist (hardcoding 8 made the background
     // math read past the real image and show garbage/cropped nonsense).
     const { width: sheetWidth, height: sheetHeight } = await loadImageSize(sheetUrl);
-    const rowCount = Math.max(1, Math.round(sheetHeight / frameHeight));
+    const rowCount = Math.max(1, Math.round(sheetHeight / entry.frameHeight));
 
     return {
       sheetUrl,
-      frameWidth,
-      frameHeight,
-      frameCount,
+      frameWidth: entry.frameWidth,
+      frameHeight: entry.frameHeight,
+      frameCount: entry.frameCount,
       sheetWidth,
       sheetHeight,
       row: Math.min(ROW_RIGHT, rowCount - 1),
