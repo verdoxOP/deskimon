@@ -4,6 +4,7 @@ mod commands;
 mod config;
 mod hyprland;
 mod input_evdev;
+mod layer_shell;
 mod media;
 mod state;
 mod tray;
@@ -12,7 +13,7 @@ mod voicechat;
 use std::sync::Arc;
 use std::time::Duration;
 
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
 
 use config::Config;
 use state::Shared;
@@ -24,8 +25,19 @@ fn main() {
     // webkit2gtk >= 2.42) forces a compositing path that doesn't hit the
     // bug; harmless no-op on other GPUs. Must be set before the webview
     // is created, so it happens first thing here.
+    //
+    // On its own this trades the crash for a different bug: the
+    // fallback path doesn't clear transparent regions correctly, so a
+    // `transparent: true` window shows raw uninitialized framebuffer
+    // memory (visible as static/noise) instead of the desktop behind
+    // it. Pairing it with WEBKIT_DISABLE_COMPOSITING_MODE forces the
+    // older plain-Cairo software path, which does handle alpha
+    // correctly and fixes that.
     if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
         std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
+    if std::env::var_os("WEBKIT_DISABLE_COMPOSITING_MODE").is_none() {
+        std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
     }
 
     let shared = Arc::new(Shared::new(Config::load()));
@@ -40,9 +52,25 @@ fn main() {
             commands::quit_app,
             commands::open_settings,
             commands::show_context_menu,
+            commands::move_window,
+            commands::get_monitor_size,
+            commands::open_region_picker,
+            commands::close_region_picker,
+            commands::set_wander_bounds,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
+
+            // The pet window is created with `visible: false` so this can
+            // convert it into a layer-shell overlay surface (see
+            // layer_shell.rs) before it's ever realized/shown — required
+            // for gtk_layer_init_for_window to take effect.
+            if let Some(pet) = handle.get_webview_window("pet") {
+                if let Ok(gtk_window) = pet.gtk_window() {
+                    layer_shell::init(&gtk_window);
+                }
+                let _ = pet.show();
+            }
 
             tray::setup(&handle, shared.clone())?;
 

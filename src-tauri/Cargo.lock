@@ -493,6 +493,10 @@ version = "0.1.0"
 dependencies = [
  "dirs 5.0.1",
  "evdev",
+ "gdk",
+ "glib",
+ "gtk",
+ "gtk-sys",
  "serde",
  "serde_json",
  "tauri",

@@ -57,3 +57,74 @@ pub fn open_settings_window(app: &AppHandle) {
 pub fn show_context_menu(menu: State<'_, Menu<tauri::Wry>>, window: tauri::WebviewWindow) {
     let _ = window.popup_menu(&*menu);
 }
+
+#[tauri::command]
+pub fn move_window(window: tauri::WebviewWindow, x: i32, y: i32) {
+    if let Ok(gtk_window) = window.gtk_window() {
+        crate::layer_shell::set_position(&gtk_window, x, y);
+    }
+}
+
+#[tauri::command]
+pub fn get_monitor_size(window: tauri::WebviewWindow) -> (i32, i32) {
+    window
+        .gtk_window()
+        .map(|gtk_window| crate::layer_shell::monitor_size(&gtk_window))
+        .unwrap_or((1920, 1080))
+}
+
+#[tauri::command]
+pub fn open_region_picker(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("region-picker") {
+        let _ = w.show();
+        let _ = w.set_focus();
+        return;
+    }
+
+    if let Ok(window) = WebviewWindowBuilder::new(
+        &app,
+        "region-picker",
+        WebviewUrl::App("region.html".into()),
+    )
+    .title("CyberPet // Draw Wander Area")
+    .decorations(false)
+    .transparent(true)
+    .visible(false)
+    .build()
+    {
+        // Fills the whole monitor via layer-shell anchoring (see
+        // layer_shell.rs) rather than sizing/positioning it ourselves,
+        // which — same as the pet window — Wayland wouldn't let a
+        // regular toplevel do from the client side anyway.
+        if let Ok(gtk_window) = window.gtk_window() {
+            crate::layer_shell::init_fill_monitor(&gtk_window);
+        }
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+#[tauri::command]
+pub fn close_region_picker(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("region-picker") {
+        let _ = w.hide();
+    }
+}
+
+#[tauri::command]
+pub fn set_wander_bounds(
+    app: AppHandle,
+    shared: State<'_, Arc<Shared>>,
+    bounds: Option<(i32, i32, i32, i32)>,
+) {
+    let new_config = {
+        let mut cfg = shared.config.lock().unwrap();
+        cfg.wander_bounds = bounds;
+        cfg.save();
+        cfg.clone()
+    };
+    let _ = app.emit("pet://config", new_config);
+    if let Some(w) = app.get_webview_window("region-picker") {
+        let _ = w.hide();
+    }
+}

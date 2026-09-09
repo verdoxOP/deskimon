@@ -17,6 +17,10 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "ti
 evdev = { version = "0.12", features = ["tokio"] }
 dirs = "5"
 toml = "0.8"
+gtk = "0.18"
+gtk-sys = "0.18"
+gdk = "0.18"
+glib = "0.18"
 
 [profile.release]
 panic = "abort"
