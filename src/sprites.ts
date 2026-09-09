@@ -95,9 +95,82 @@ export interface PokemonEntry {
   name: string;
 }
 
-export async function fetchPokemonList(limit = 151): Promise<PokemonEntry[]> {
-  const res = await fetch(`https://pokeapi.co/api/v2/pokemon?limit=${limit}`);
+// PokeAPI list/species/generation responses give a "url" like
+// ".../pokemon-species/133/" — the trailing number IS the National Pokedex
+// id, no extra fetch needed to resolve it (that id is what pad4() below,
+// staticSpriteUrl(), and loadAnim() all key off of).
+function idFromUrl(url: string): number {
+  return Number(url.match(/\/(\d+)\/?$/)?.[1] ?? 0);
+}
+
+// Species (not /pokemon) so ids are true National Pokedex numbers — the
+// plain /pokemon list also includes alternate forms/megas with much higher
+// ids that don't correspond to a real dex entry.
+export async function fetchPokemonList(limit = 151, offset = 0): Promise<PokemonEntry[]> {
+  const res = await fetch(
+    `https://pokeapi.co/api/v2/pokemon-species?limit=${limit}&offset=${offset}`,
+  );
   if (!res.ok) throw new Error(`pokeapi list failed: ${res.status}`);
-  const data = (await res.json()) as { results: { name: string }[] };
-  return data.results.map((r, i) => ({ id: i + 1, name: r.name }));
+  const data = (await res.json()) as { results: { name: string; url: string }[] };
+  return data.results.map((r) => ({ id: idFromUrl(r.url), name: r.name }));
+}
+
+export async function fetchGeneration(genId: number): Promise<PokemonEntry[]> {
+  const res = await fetch(`https://pokeapi.co/api/v2/generation/${genId}`);
+  if (!res.ok) throw new Error(`pokeapi generation failed: ${res.status}`);
+  const data = (await res.json()) as { pokemon_species: { name: string; url: string }[] };
+  return data.pokemon_species
+    .map((r) => ({ id: idFromUrl(r.url), name: r.name }))
+    .sort((a, b) => a.id - b.id);
+}
+
+// -- evolution family tree --
+// /pokemon-species/{id} -> evolution_chain.url -> a tree of
+// { species, evolves_to[] } links. evolves_to is itself an array so
+// branching families (Eevee -> Vaporeon/Jolteon/Flareon/...) fall out
+// naturally from the recursion, no special-casing needed.
+export interface EvolutionNode {
+  id: number;
+  name: string;
+  evolvesTo: EvolutionNode[];
+}
+
+interface RawChainLink {
+  species: { name: string; url: string };
+  evolves_to: RawChainLink[];
+}
+
+function buildEvolutionNode(link: RawChainLink): EvolutionNode {
+  return {
+    id: idFromUrl(link.species.url),
+    name: link.species.name,
+    evolvesTo: link.evolves_to.map(buildEvolutionNode),
+  };
+}
+
+export async function fetchEvolutionFamily(pokedexId: number): Promise<EvolutionNode | null> {
+  try {
+    const speciesRes = await fetch(`https://pokeapi.co/api/v2/pokemon-species/${pokedexId}`);
+    if (!speciesRes.ok) return null;
+    const species = (await speciesRes.json()) as { evolution_chain: { url: string } | null };
+    if (!species.evolution_chain) return null;
+
+    const chainRes = await fetch(species.evolution_chain.url);
+    if (!chainRes.ok) return null;
+    const chainData = (await chainRes.json()) as { chain: RawChainLink };
+    return buildEvolutionNode(chainData.chain);
+  } catch {
+    return null;
+  }
+}
+
+// Depth-first flatten of the tree into a flat pick-list — each entry's id
+// plugs straight into staticSpriteUrl(id) for a preview thumbnail, or
+// loadAnim(id, anim) to actually switch the pet to that stage.
+export function flattenEvolutionFamily(node: EvolutionNode): PokemonEntry[] {
+  const out: PokemonEntry[] = [{ id: node.id, name: node.name }];
+  for (const child of node.evolvesTo) {
+    out.push(...flattenEvolutionFamily(child));
+  }
+  return out;
 }

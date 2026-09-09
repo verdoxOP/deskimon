@@ -1,6 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { fetchPokemonList, staticSpriteUrl, PokemonEntry } from "./sprites";
+import {
+  fetchPokemonList,
+  fetchGeneration,
+  fetchEvolutionFamily,
+  flattenEvolutionFamily,
+  staticSpriteUrl,
+  PokemonEntry,
+} from "./sprites";
 
 interface Config {
   activePokemonId: number;
@@ -26,6 +33,9 @@ interface StatePayload {
 
 const grid = document.getElementById("grid") as HTMLDivElement;
 const search = document.getElementById("search") as HTMLInputElement;
+const genSelect = document.getElementById("gen-select") as HTMLSelectElement;
+const evoFamilyBlock = document.getElementById("evo-family") as HTMLDivElement;
+const evoGrid = document.getElementById("evo-grid") as HTMLDivElement;
 const statusVal = document.getElementById("status-val") as HTMLSpanElement;
 const saveBtn = document.getElementById("save") as HTMLButtonElement;
 
@@ -48,22 +58,70 @@ const clearAreaBtn = document.getElementById("clear-area") as HTMLButtonElement;
 
 let config: Config;
 let pokemon: PokemonEntry[] = [];
+let evoRequestId = 0;
+
+function markActive(id: number) {
+  document
+    .querySelectorAll(".mon")
+    .forEach((n) => n.classList.toggle("active", n.getAttribute("data-id") === String(id)));
+}
+
+function selectSpecies(id: number) {
+  config.activePokemonId = id;
+  markActive(id);
+  void loadEvoFamily(id);
+}
+
+function makeTile(p: PokemonEntry): HTMLDivElement {
+  const el = document.createElement("div");
+  el.className = "mon" + (p.id === config.activePokemonId ? " active" : "");
+  el.dataset.id = String(p.id);
+  el.innerHTML = `<img src="${staticSpriteUrl(p.id)}" loading="lazy" /><span>${p.name}</span>`;
+  el.addEventListener("click", () => selectSpecies(p.id));
+  return el;
+}
 
 function renderGrid(filter: string) {
   grid.innerHTML = "";
   const f = filter.trim().toLowerCase();
   for (const p of pokemon) {
     if (f && !p.name.includes(f)) continue;
-    const el = document.createElement("div");
-    el.className = "mon" + (p.id === config.activePokemonId ? " active" : "");
-    el.innerHTML = `<img src="${staticSpriteUrl(p.id)}" loading="lazy" /><span>${p.name}</span>`;
-    el.addEventListener("click", () => {
-      config.activePokemonId = p.id;
-      document.querySelectorAll(".mon.active").forEach((n) => n.classList.remove("active"));
-      el.classList.add("active");
-    });
-    grid.appendChild(el);
+    grid.appendChild(makeTile(p));
   }
+}
+
+// Traces the full evolution tree for `id` (branches included, e.g. Eevee's
+// five stones) and shows every stage as a clickable thumbnail row so
+// switching the pet to "the evolved form" doesn't require hunting through
+// the whole species list.
+async function loadEvoFamily(id: number) {
+  const requestId = ++evoRequestId;
+  const tree = await fetchEvolutionFamily(id);
+  if (requestId !== evoRequestId) return; // superseded by a newer selection
+
+  const members = tree ? flattenEvolutionFamily(tree) : [];
+  if (members.length <= 1) {
+    evoFamilyBlock.classList.add("hidden");
+    return;
+  }
+  evoGrid.innerHTML = "";
+  for (const m of members) {
+    evoGrid.appendChild(makeTile(m));
+  }
+  evoFamilyBlock.classList.remove("hidden");
+}
+
+async function loadSpeciesList() {
+  const gen = Number(genSelect.value);
+  try {
+    // 1025 covers the full National Pokedex through Gen 9 (Scarlet/Violet).
+    pokemon = gen === 0 ? await fetchPokemonList(1025) : await fetchGeneration(gen);
+  } catch {
+    pokemon = [];
+    grid.innerHTML = '<p style="font-size:11px;color:rgba(255,255,255,.5)">Could not reach pokeapi.co — check your connection.</p>';
+    return;
+  }
+  renderGrid(search.value);
 }
 
 function syncFormFromConfig() {
@@ -97,6 +155,7 @@ for (const [input, label, suffix] of [
 }
 
 search.addEventListener("input", () => renderGrid(search.value));
+genSelect.addEventListener("change", () => void loadSpeciesList());
 
 saveBtn.addEventListener("click", async () => {
   config.wanderEnabled = toggleWander.checked;
@@ -123,14 +182,8 @@ clearAreaBtn.addEventListener("click", async () => {
 async function init() {
   config = await invoke<Config>("get_config");
   syncFormFromConfig();
-  try {
-    pokemon = await fetchPokemonList(151);
-  } catch {
-    pokemon = [];
-    grid.innerHTML = '<p style="font-size:11px;color:rgba(255,255,255,.5)">Could not reach pokeapi.co — check your connection.</p>';
-    return;
-  }
-  renderGrid("");
+  await loadSpeciesList();
+  void loadEvoFamily(config.activePokemonId);
 
   await listen<StatePayload>("pet://state", (e) => {
     statusVal.textContent = e.payload.state.toUpperCase();

@@ -14,8 +14,27 @@
 
       <section class="block">
         <h2>Active Species</h2>
-        <input id="search" type="text" placeholder="filter species..." />
+        <div class="filter-row">
+          <input id="search" type="text" placeholder="filter species..." />
+          <select id="gen-select">
+            <option value="0">All (Gen 1–9)</option>
+            <option value="1">Gen 1 — Kanto</option>
+            <option value="2">Gen 2 — Johto</option>
+            <option value="3">Gen 3 — Hoenn</option>
+            <option value="4">Gen 4 — Sinnoh</option>
+            <option value="5">Gen 5 — Unova</option>
+            <option value="6">Gen 6 — Kalos</option>
+            <option value="7">Gen 7 — Alola</option>
+            <option value="8">Gen 8 — Galar</option>
+            <option value="9">Gen 9 — Paldea</option>
+          </select>
+        </div>
         <div id="grid" class="grid"></div>
+
+        <div id="evo-family" class="hidden">
+          <h3>Evolution Family</h3>
+          <div id="evo-grid" class="grid"></div>
+        </div>
       </section>
 
       <section class="block">

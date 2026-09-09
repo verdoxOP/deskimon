@@ -59,7 +59,14 @@ header .sub {
   text-transform: uppercase;
 }
 
+.filter-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
 #search {
+  flex: 1;
   width: 100%;
   background: rgba(0, 0, 0, 0.4);
   border: 1px solid var(--line);
@@ -67,12 +74,39 @@ header .sub {
   padding: 6px 8px;
   font-family: inherit;
   font-size: 12px;
-  margin-bottom: 10px;
 }
 #search:focus {
   outline: none;
   border-color: var(--red);
   box-shadow: 0 0 8px var(--red-d);
+}
+
+#gen-select {
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid var(--line);
+  color: #fff;
+  padding: 6px 8px;
+  font-family: "Quantico", monospace;
+  font-size: 11px;
+}
+#gen-select:focus {
+  outline: none;
+  border-color: var(--red);
+  box-shadow: 0 0 8px var(--red-d);
+}
+
+#evo-family {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+#evo-family h3 {
+  font-family: "Tektur", monospace;
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: rgba(255, 255, 255, 0.6);
+  margin: 0 0 8px;
+  text-transform: uppercase;
 }
 
 .grid {
