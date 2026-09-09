@@ -43,6 +43,16 @@ fn main() {
     let shared = Arc::new(Shared::new(Config::load()));
 
     tauri::Builder::default()
+        // Must be the first plugin registered. Guards against exactly the
+        // bug that caused a "two pets fighting over the same window,
+        // config file and tray icon" mess: nothing previously stopped two
+        // cyberpet processes running at once (e.g. a manual `cyberpet` launch
+        // while the systemd unit is also running it). A second launch now
+        // just focuses Settings on the existing instance and exits instead
+        // of starting a duplicate.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            commands::open_settings_window(app);
+        }))
         .plugin(tauri_plugin_shell::init())
         .manage(shared.clone())
         .invoke_handler(tauri::generate_handler![
