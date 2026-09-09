@@ -17,6 +17,7 @@ export default defineConfig({
       input: {
         pet: resolve(__dirname, "pet.html"),
         settings: resolve(__dirname, "settings.html"),
+        region: resolve(__dirname, "region.html"),
       },
     },
   },

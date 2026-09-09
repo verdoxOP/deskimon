@@ -15,6 +15,7 @@ interface Config {
   walkSpeed: number;
   scale: number;
   vcApps: string[];
+  wanderBounds: [number, number, number, number] | null;
 }
 
 type PetState = "wander" | "sleep" | "typing" | "dance" | "vc";
@@ -40,6 +41,10 @@ const rangeSpeed = document.getElementById("range-speed") as HTMLInputElement;
 const rangeSpeedVal = document.getElementById("range-speed-val") as HTMLSpanElement;
 const rangeScale = document.getElementById("range-scale") as HTMLInputElement;
 const rangeScaleVal = document.getElementById("range-scale-val") as HTMLSpanElement;
+
+const wanderAreaStatus = document.getElementById("wander-area-status") as HTMLDivElement;
+const drawAreaBtn = document.getElementById("draw-area") as HTMLButtonElement;
+const clearAreaBtn = document.getElementById("clear-area") as HTMLButtonElement;
 
 let config: Config;
 let pokemon: PokemonEntry[] = [];
@@ -73,6 +78,12 @@ function syncFormFromConfig() {
   rangeSpeedVal.textContent = `${config.walkSpeed}`;
   rangeScale.value = String(config.scale);
   rangeScaleVal.textContent = `${config.scale}%`;
+  updateWanderAreaStatus();
+}
+
+function updateWanderAreaStatus() {
+  const b = config.wanderBounds;
+  wanderAreaStatus.textContent = b ? `Custom area: ${b[2]}×${b[3]} px` : "Whole screen";
 }
 
 for (const [input, label, suffix] of [
@@ -99,6 +110,16 @@ saveBtn.addEventListener("click", async () => {
   await invoke("set_config", { newConfig: config });
 });
 
+drawAreaBtn.addEventListener("click", async () => {
+  await invoke("open_region_picker");
+});
+
+clearAreaBtn.addEventListener("click", async () => {
+  config.wanderBounds = null;
+  updateWanderAreaStatus();
+  await invoke("set_config", { newConfig: config });
+});
+
 async function init() {
   config = await invoke<Config>("get_config");
   syncFormFromConfig();
@@ -113,6 +134,13 @@ async function init() {
 
   await listen<StatePayload>("pet://state", (e) => {
     statusVal.textContent = e.payload.state.toUpperCase();
+  });
+
+  // Drawing a wander area (region.ts -> set_wander_bounds) updates config
+  // from outside this window entirely — pick that up here too.
+  await listen<Config>("pet://config", (e) => {
+    config = e.payload;
+    updateWanderAreaStatus();
   });
 }
 

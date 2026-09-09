@@ -16,6 +16,13 @@ pub struct Config {
     pub walk_speed: f64,
     pub scale: u32,
     pub vc_apps: Vec<String>,
+    /// User-drawn wander area (x, y, width, height), in the same
+    /// monitor-local pixel space as `move_window`/`get_monitor_size`.
+    /// `None` means "wander the whole monitor" (the old default).
+    /// `#[serde(default)]` so existing config.toml files saved before this
+    /// field existed still load instead of silently resetting to defaults.
+    #[serde(default)]
+    pub wander_bounds: Option<(i32, i32, i32, i32)>,
 }
 
 impl Default for Config {
@@ -33,6 +40,7 @@ impl Default for Config {
             poll_interval_ms: 500,
             walk_speed: 40.0,
             scale: 150,
+            wander_bounds: None,
             vc_apps: vec![
                 "discord".into(),
                 "webcord".into(),
