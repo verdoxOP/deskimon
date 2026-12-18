@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "cyberpet",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "dev.verdoxop.cyberpet",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -46,14 +46,26 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["appimage", "deb"],
+    "targets": [
+      "appimage",
+      "deb"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
-      "icons/128x128@2x.png"
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
     ],
     "category": "Utility",
     "shortDescription": "Pokemon desktop companion",
-    "longDescription": "An open-source, lightweight desktop pet that renders animated Pokemon companions reacting to typing, music playback and voice chat activity. Built for Hyprland/Wayland."
+    "longDescription": "An open-source, lightweight desktop pet that renders animated Pokemon companions reacting to typing, music playback and voice chat activity. Runs on Hyprland/Wayland and Windows.",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      },
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      }
+    }
   }
 }

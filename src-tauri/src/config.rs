@@ -41,16 +41,21 @@ impl Default for Config {
             walk_speed: 40.0,
             scale: 150,
             wander_bounds: None,
-            vc_apps: vec![
-                "discord".into(),
-                "webcord".into(),
-                "vesktop".into(),
-                "mumble".into(),
-                "teams-for-linux".into(),
-                "teamspeak".into(),
-            ],
+            vc_apps: default_vc_apps(),
         }
     }
+}
+
+/// Matched (case-insensitively) against the app that holds the mic: the
+/// PipeWire process/app name on Linux, the exe path or Store package name
+/// on Windows.
+fn default_vc_apps() -> Vec<String> {
+    let apps: &[&str] = if cfg!(windows) {
+        &["discord", "teams", "zoom", "slack", "teamspeak", "mumble", "skype", "whatsapp"]
+    } else {
+        &["discord", "webcord", "vesktop", "mumble", "teams-for-linux", "teamspeak"]
+    };
+    apps.iter().map(|app| app.to_string()).collect()
 }
 
 fn config_path() -> PathBuf {

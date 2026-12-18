@@ -1,6 +1,6 @@
 # CyberPet
 
-A lightweight, open-source desktop pet for Linux/Hyprland that renders an
+A lightweight, open-source desktop pet for Linux/Hyprland and Windows that renders an
 animated Pokémon companion reacting to what you're actually doing: typing,
 listening to music, or in a voice call. Frameless, transparent, always on
 top, pinned across workspaces, and hidden automatically when something goes
@@ -53,7 +53,35 @@ VC app) → **typing** (evdev keyboard press within the last ~1.8s) → **music*
 (playerctl reports "Playing") → **sleep** (no input for the configured
 idle window, or wandering disabled) → **wander** (default).
 
-## Requirements
+## Windows
+
+Grab the latest build from [Releases](https://github.com/verdoxOP/deskimon/releases):
+
+- `cyberpet_<version>_x64-setup.exe` — per-user installer, no admin rights needed
+- `CyberPet-<version>-portable.exe` — a single exe, just run it
+
+It isn't code-signed, so SmartScreen may warn the first time: **More info →
+Run anyway**. Windows 10/11 already ship the WebView2 runtime it needs.
+
+Every behavior works the same as on Linux, using Windows' own signals
+instead of the Linux tools:
+
+| | Linux | Windows |
+|---|---|---|
+| typing | evdev (`/dev/input`) | key-down polling (`GetAsyncKeyState`), no hook, no admin |
+| music | `playerctl` (MPRIS) | System Media Transport Controls (Spotify, browsers, Media Player…) |
+| voice chat | `pactl` capture streams | the mic-in-use list behind the taskbar's microphone icon |
+| fullscreen hide | `hyprctl activewindow` | shell fullscreen state + foreground window covering the monitor |
+| free positioning | gtk-layer-shell | plain window positioning |
+
+Only "a key was pressed" ever leaves the input watcher, never which key.
+Config lives in `%APPDATA%\cyberpet\config.toml`. Builds come from
+`.github/workflows/build.yml`: push a `v*` tag to publish a release.
+
+To build it yourself on Windows: install Node.js and Rust (MSVC toolchain),
+then `npm ci && npx tauri build --bundles nsis`.
+
+## Requirements (Linux)
 
 - Linux, Wayland (developed against Hyprland; degrades gracefully elsewhere)
 - `playerctl`, PipeWire's `pactl` compat layer
@@ -117,7 +145,7 @@ Hyprland version's default pinned-window/fullscreen interaction changes.
   (click it to cycle flavor text). This is a heuristic — it detects an open
   mic stream, not real voice-activity — see `voicechat.rs`.
 
-Config persists to `~/.config/cyberpet/config.toml`.
+Config persists to `~/.config/cyberpet/config.toml` (`%APPDATA%\cyberpet\config.toml` on Windows).
 
 ## Theming
 

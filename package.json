@@ -1,9 +1,9 @@
 {
   "name": "cyberpet",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
-  "description": "Open-source Pokemon desktop companion for Linux/Hyprland",
+  "description": "Open-source Pokemon desktop companion for Linux/Hyprland and Windows",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",

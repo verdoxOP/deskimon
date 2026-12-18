@@ -65,9 +65,7 @@ pub fn show_context_menu(menu: State<'_, Menu<tauri::Wry>>, window: tauri::Webvi
 
 #[tauri::command]
 pub fn move_window(window: tauri::WebviewWindow, x: i32, y: i32) {
-    if let Ok(gtk_window) = window.gtk_window() {
-        crate::layer_shell::set_position(&gtk_window, x, y);
-    }
+    crate::placement::move_pet(&window, x, y);
 }
 
 // Different animations for the same species can need very different
@@ -86,10 +84,7 @@ pub fn resize_window(window: tauri::WebviewWindow, width: f64, height: f64) {
 
 #[tauri::command]
 pub fn get_monitor_size(window: tauri::WebviewWindow) -> (i32, i32) {
-    window
-        .gtk_window()
-        .map(|gtk_window| crate::layer_shell::monitor_size(&gtk_window))
-        .unwrap_or((1920, 1080))
+    crate::placement::monitor_size(&window)
 }
 
 #[tauri::command]
@@ -111,13 +106,10 @@ pub fn open_region_picker(app: AppHandle) {
     .visible(false)
     .build()
     {
-        // Fills the whole monitor via layer-shell anchoring (see
-        // layer_shell.rs) rather than sizing/positioning it ourselves,
-        // which — same as the pet window — Wayland wouldn't let a
-        // regular toplevel do from the client side anyway.
-        if let Ok(gtk_window) = window.gtk_window() {
-            crate::layer_shell::init_fill_monitor(&gtk_window);
-        }
+        // Fills the whole monitor: on Linux via layer-shell anchoring
+        // (Wayland wouldn't let a regular toplevel size/position itself),
+        // on Windows by placing it over the pet's monitor.
+        crate::placement::init_region_picker(&app, &window);
         let _ = window.show();
         let _ = window.set_focus();
     }

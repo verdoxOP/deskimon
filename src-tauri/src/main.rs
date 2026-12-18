@@ -2,13 +2,51 @@
 
 mod commands;
 mod config;
-mod hyprland;
-mod input_evdev;
-mod layer_shell;
-mod media;
 mod state;
 mod tray;
+
+// Platform backends: each module has the same small API on every OS, so the
+// rest of the app (state machine, tray, commands, frontend) is shared.
+//   input      — key presses / general activity
+//   media      — "is music playing, and what"
+//   voicechat  — "is a voice-chat app holding the mic open"
+//   fullscreen — hide the pet while something is truly fullscreen
+//   placement  — positioning the pet and region-picker windows
+#[cfg(not(windows))]
+mod layer_shell;
+
+#[cfg(not(windows))]
+#[path = "input_evdev.rs"]
+mod input;
+#[cfg(windows)]
+#[path = "input_windows.rs"]
+mod input;
+
+#[cfg(not(windows))]
+mod media;
+#[cfg(windows)]
+#[path = "media_windows.rs"]
+mod media;
+
+#[cfg(not(windows))]
 mod voicechat;
+#[cfg(windows)]
+#[path = "voicechat_windows.rs"]
+mod voicechat;
+
+#[cfg(not(windows))]
+#[path = "hyprland.rs"]
+mod fullscreen;
+#[cfg(windows)]
+#[path = "fullscreen_windows.rs"]
+mod fullscreen;
+
+#[cfg(not(windows))]
+#[path = "placement_linux.rs"]
+mod placement;
+#[cfg(windows)]
+#[path = "placement_windows.rs"]
+mod placement;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -33,11 +71,14 @@ fn main() {
     // it. Pairing it with WEBKIT_DISABLE_COMPOSITING_MODE forces the
     // older plain-Cairo software path, which does handle alpha
     // correctly and fixes that.
-    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
-        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
-    }
-    if std::env::var_os("WEBKIT_DISABLE_COMPOSITING_MODE").is_none() {
-        std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
+    #[cfg(target_os = "linux")]
+    {
+        if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+            std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+        }
+        if std::env::var_os("WEBKIT_DISABLE_COMPOSITING_MODE").is_none() {
+            std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
+        }
     }
 
     let shared = Arc::new(Shared::new(Config::load()));
@@ -73,22 +114,20 @@ fn main() {
             let handle = app.handle().clone();
 
             // The pet window is created with `visible: false` so this can
-            // convert it into a layer-shell overlay surface (see
-            // layer_shell.rs) before it's ever realized/shown — required
-            // for gtk_layer_init_for_window to take effect.
+            // prepare it before it's ever shown — on Linux that converts it
+            // into a layer-shell overlay surface (layer_shell.rs), which
+            // only takes effect before the window is realized.
             if let Some(pet) = handle.get_webview_window("pet") {
-                if let Ok(gtk_window) = pet.gtk_window() {
-                    layer_shell::init(&gtk_window);
-                }
+                placement::init_pet(&pet);
                 let _ = pet.show();
             }
 
             tray::setup(&handle, shared.clone())?;
 
-            input_evdev::spawn_all(shared.clone());
+            input::spawn_all(shared.clone());
             media::spawn(shared.clone());
             voicechat::spawn(shared.clone());
-            hyprland::spawn(handle.clone(), shared.clone());
+            fullscreen::spawn(handle.clone(), shared.clone());
 
             // Central ticker: computes the state machine and broadcasts
             // only when the observable state actually changes.
