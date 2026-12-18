@@ -1,6 +1,6 @@
 [package]
 name = "cyberpet"
-version = "0.2.0"
+version = "1.5.0"
 description = "Open-source Pokemon desktop companion for Linux/Hyprland and Windows"
 edition = "2021"
 rust-version = "1.75"

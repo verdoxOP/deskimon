@@ -76,7 +76,9 @@ instead of the Linux tools:
 
 Only "a key was pressed" ever leaves the input watcher, never which key.
 Config lives in `%APPDATA%\cyberpet\config.toml`. Builds come from
-`.github/workflows/build.yml`: push a `v*` tag to publish a release.
+`.github/workflows/build.yml`: bump the version in `tauri.conf.json`
+(and `Cargo.toml`/`package.json`) and push to `main`, and it publishes a
+`v<version>` release with both exes. Pushing a `v*` tag works too.
 
 To build it yourself on Windows: install Node.js and Rust (MSVC toolchain),
 then `npm ci && npx tauri build --bundles nsis`.
